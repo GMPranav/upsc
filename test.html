@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f131c">
+  <title>Random Prelims test</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <main id="app"></main>
+  <script src="pyq-data.js"></script>
+  <script src="pyq-answers.js"></script>
+  <script src="site.js"></script>
+  <script>
+    topbar("test.html", "Random test");
+    const app = document.getElementById("app");
+    const byId = new Map(PYQ.map(q => [qid(q), q]));
+    const MARKS = 2, NEGATIVE = 0.66;               // Prelims GS Paper I: 2 marks, 1/3 negative
+    const years = [...new Set(PYQ.map(q => q.y))].sort();
+
+    // How many of each topic a real paper has: share of primary tags over all 11 papers
+    const topicCount = {};
+    PYQ.forEach(q => { topicCount[q.t[0]] = (topicCount[q.t[0]] || 0) + 1; });
+    const subjectOf = {};
+    PYQ.forEach(q => { subjectOf[q.t[0]] = q.s; });
+
+    // Largest remainder: whole numbers that add up to n and follow the real shares
+    function blueprint(n) {
+      const names = Object.keys(topicCount);
+      const exact = names.map(t => (topicCount[t] * n) / PYQ.length);
+      const out = Object.fromEntries(names.map((t, i) => [t, Math.floor(exact[i])]));
+      let left = n - Object.values(out).reduce((a, b) => a + b, 0);
+      names.map((t, i) => [t, exact[i] - Math.floor(exact[i])]).sort((a, b) => b[1] - a[1])
+        .slice(0, left).forEach(([t]) => out[t]++);
+      return out;
+    }
+    const shuffled = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+    function draw(n, from, to, preferNew) {
+      const seen = new Set(store.get("upsc_seen", []));
+      const pool = PYQ.filter(q => q.y >= from && q.y <= to && answerFor(q) !== "x"); // dropped questions are not scored
+      const order = list => preferNew ? [...shuffled(list.filter(q => !seen.has(qid(q)))), ...shuffled(list.filter(q => seen.has(qid(q))))] : shuffled(list);
+      const picked = [], used = new Set();
+      const plan = blueprint(n);
+      for (const [topic, want] of Object.entries(plan)) {
+        for (const q of order(pool.filter(q => q.t[0] === topic)).slice(0, want)) { picked.push(q); used.add(qid(q)); }
+      }
+      // A narrow year range can run a topic dry: fill from the same subject, then anywhere
+      for (const same of [true, false]) {
+        const short = n - picked.length;
+        if (short <= 0) break;
+        for (const topic of Object.keys(plan)) {
+          const got = picked.filter(q => q.t[0] === topic).length;
+          for (let k = got; k < plan[topic] && picked.length < n; k++) {
+            const extra = order(pool.filter(q => !used.has(qid(q)) && (!same || q.s === subjectOf[topic])))[0];
+            if (extra) { picked.push(extra); used.add(qid(extra)); }
+          }
+        }
+      }
+      return shuffled(picked).map(qid);
+    }
+
+    let t = store.get("upsc_test", null);
+    let timerId = null;
+    const save = () => store.set("upsc_test", t);
+
+    // ---------- Setup ----------
+    function setup() {
+      clearInterval(timerId);
+      const opts = years.map(y => `<option>${y}</option>`).join("");
+      const sizes = [100, 50, 25, 10].map(n => `<option value="${n}">${n} questions${n === 100 ? " (full paper)" : ""}</option>`).join("");
+      app.innerHTML = `
+        <h2>Random test</h2>
+        <p class="lead">Questions are drawn from the 1,100 GS Paper I questions of 2016-2026, in the same topic proportions as a real paper (each topic's share of primary tags). Scoring: +2 for a right answer, -0.66 for a wrong one.</p>
+        <div class="form">
+          <label>Questions<select id="n">${sizes}</select></label>
+          <label>Time (minutes)<input id="mins" type="number" min="1" max="300" value="120"></label>
+          <label>From year<select id="from">${opts}</select></label>
+          <label>To year<select id="to">${opts}</select></label>
+          <label class="check"><input id="fresh" type="checkbox" checked> Prefer questions I haven't seen in earlier tests</label>
+          <label class="check"><input id="neg" type="checkbox" checked> Negative marking</label>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+          <button class="primary" id="start">Start test</button>
+          <button id="reset">Forget which questions I've seen</button>
+        </div>
+        <h3>Blueprint for this test</h3><div id="bp"></div>`;
+      const $ = id => document.getElementById(id);
+      $("to").value = years[years.length - 1];
+      const showBp = () => {
+        const plan = blueprint(+$("n").value);
+        $("mins").value = Math.round(+$("n").value * 1.2);
+        const bySubject = {};
+        for (const [topic, k] of Object.entries(plan)) (bySubject[subjectOf[topic]] ||= []).push([topic, k]);
+        const subs = Object.entries(bySubject).map(([s, l]) => [s, l.reduce((a, b) => a + b[1], 0), l]).sort((a, b) => b[1] - a[1]);
+        $("bp").innerHTML = `<table><tr><th>Subject / topic</th><th class="n">Questions</th></tr>` + subs.map(([s, k, l]) =>
+          `<tr style="font-weight:600"><td><div class="bp-bar" style="--c:${SUBJECT_COLORS[s]};width:${k * 100 / +$("n").value * 2.2}%"></div>${s}</td><td class="n">${k}</td></tr>` +
+          l.sort((a, b) => b[1] - a[1]).filter(x => x[1]).map(([tp, c]) => `<tr><td class="muted" style="padding-left:22px">${esc(tp)}</td><td class="n muted">${c}</td></tr>`).join("")).join("") + "</table>";
+      };
+      $("n").addEventListener("change", showBp); showBp();
+      $("reset").addEventListener("click", () => { store.set("upsc_seen", []); $("reset").textContent = "Done"; });
+      $("start").addEventListener("click", () => {
+        const from = +$("from").value, to = +$("to").value;
+        if (from > to) { alert("'From year' is after 'To year'."); return; }
+        const ids = draw(+$("n").value, from, to, $("fresh").checked);
+        const seen = new Set(store.get("upsc_seen", [])); ids.forEach(i => seen.add(i)); store.set("upsc_seen", [...seen]);
+        t = { ids, picks: {}, flags: [], cur: 0, start: Date.now(), limit: Math.max(1, +$("mins").value) * 60, neg: $("neg").checked, finished: false };
+        save(); run();
+      });
+    }
+
+    // ---------- Running ----------
+    const remaining = () => Math.max(0, t.limit - Math.floor((Date.now() - t.start) / 1000));
+    const clock = s => `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+
+    function run() {
+      clearInterval(timerId);
+      if (t.finished) return results();
+      const q = byId.get(t.ids[t.cur]), id = qid(q), pick = t.picks[id];
+      const pal = t.ids.map((i, k) => `<button data-go="${k}" class="${t.picks[i] ? "done" : ""} ${t.flags.includes(i) ? "flag" : ""} ${k === t.cur ? "here" : ""}">${k + 1}</button>`).join("");
+      app.innerHTML = `
+        <div class="bar"><b>Question ${t.cur + 1} of ${t.ids.length}</b><span class="timer" id="clock">${clock(remaining())}</span>
+          <button id="finish" class="primary">Submit test</button></div>
+        <div class="q" style="--c:${colorOf(q)}">
+          <div class="text">${esc(q.q)}</div>
+          <div class="opts">${q.o.map((o, i) => `<button class="opt${pick === LETTERS[i] ? " picked" : ""}" data-pick="${LETTERS[i]}"><span class="l">(${LETTERS[i]})</span><span>${esc(o)}</span></button>`).join("")}</div>
+        </div>
+        <div class="actions" style="margin-bottom:6px">
+          <button id="prev"${t.cur ? "" : " disabled"}>◀ Previous</button>
+          <button id="next"${t.cur < t.ids.length - 1 ? "" : " disabled"}>Next ▶</button>
+          <button id="clear"${pick ? "" : " disabled"}>Clear answer</button>
+          <button id="flag" class="star${t.flags.includes(id) ? " on" : ""}">${t.flags.includes(id) ? "⚑ Marked" : "⚐ Mark for review"}</button>
+        </div>
+        <div class="palette">${pal}</div>
+        <p class="muted">${Object.keys(t.picks).length} answered · ${t.flags.length} marked · answers are saved as you go, so you can close the page and come back.</p>`;
+      const $ = id => document.getElementById(id);
+      app.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () => { t.picks[id] = b.dataset.pick; save(); run(); }));
+      app.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => { t.cur = +b.dataset.go; save(); run(); }));
+      $("prev").onclick = () => { t.cur--; save(); run(); };
+      $("next").onclick = () => { t.cur++; save(); run(); };
+      $("clear").onclick = () => { delete t.picks[id]; save(); run(); };
+      $("flag").onclick = () => { t.flags = t.flags.includes(id) ? t.flags.filter(x => x !== id) : [...t.flags, id]; save(); run(); };
+      $("finish").onclick = () => {
+        const blank = t.ids.length - Object.keys(t.picks).length;
+        if (confirm(blank ? `${blank} question(s) are unanswered. Submit anyway?` : "Submit the test?")) finish();
+      };
+      timerId = setInterval(() => {
+        const left = remaining();
+        const c = document.getElementById("clock");
+        if (c) c.textContent = clock(left);
+        if (!left) { clearInterval(timerId); finish(); }
+      }, 1000);
+    }
+
+    function finish() { t.finished = true; t.end = Date.now(); save(); results(); }
+
+    // ---------- Results ----------
+    function results() {
+      clearInterval(timerId);
+      let right = 0, wrong = 0, skipped = 0, unknown = 0;
+      const bySubject = {};
+      for (const i of t.ids) {
+        const q = byId.get(i), ans = answerFor(q), p = t.picks[i];
+        const row = (bySubject[q.s] ||= { right: 0, wrong: 0, skipped: 0, unknown: 0 });
+        if (ans === "x") continue;                // dropped by UPSC: not scored
+        if (!p) { skipped++; row.skipped++; }
+        else if (!ans) { unknown++; row.unknown++; }
+        else if (p === ans) { right++; row.right++; }
+        else { wrong++; row.wrong++; }
+      }
+      const score = right * MARKS - (t.neg ? wrong * NEGATIVE : 0);
+      const checked = right + wrong;
+      const pal = t.ids.map((i, k) => { const a = answerFor(byId.get(i)), p = t.picks[i]; return `<button data-jump="${k}" class="${p && a && a !== "x" ? (p === a ? "ok" : "bad") : p ? "done" : ""}">${k + 1}</button>`; }).join("");
+      app.innerHTML = `
+        <h2>Result</h2>
+        <div class="score">${checked || unknown === 0 ? score.toFixed(2) : "-"} <span class="muted">/ ${(t.ids.length * MARKS).toFixed(0)}</span></div>
+        <p>${right} right · ${wrong} wrong · ${skipped} skipped${unknown ? ` · <b>${unknown} answered but have no answer key</b>` : ""}</p>
+        ${unknown ? `<p class="muted">The source questions come without answers. Open each question below and tap "Set answer" to record the right option; the score updates and is remembered for the PYQ page too.</p>` : ""}
+        <h3>By subject</h3>
+        <table><tr><th>Subject</th><th class="n">Right</th><th class="n">Wrong</th><th class="n">Skipped</th><th class="n">No key</th></tr>
+        ${Object.entries(bySubject).sort().map(([s, r]) => `<tr><td>${s}</td><td class="n">${r.right}</td><td class="n">${r.wrong}</td><td class="n">${r.skipped}</td><td class="n">${r.unknown}</td></tr>`).join("")}</table>
+        <h3>Review</h3><div class="palette">${pal}</div>
+        <div id="review"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 30px">
+          <button class="primary" id="again">New test</button><button id="copykey">Copy my answer key</button>
+        </div>`;
+      const review = document.getElementById("review");
+      review.innerHTML = t.ids.map((i, k) => {
+        const q = byId.get(i), ans = answerFor(q), p = t.picks[i];
+        const opts = q.o.map((o, x) => {
+          const L = LETTERS[x];
+          const cls = ans && ans === L ? " right" : p === L ? (ans ? " wrong" : " picked") : "";
+          return `<div class="opt${cls}"><span class="l">(${L})</span><span>${esc(o)}${p === L ? " ← you" : ""}</span></div>`;
+        }).join("");
+        return `<div class="q" id="rq-${k}" style="--c:${colorOf(q)}"><div class="meta"><b>Q${k + 1}</b><span>${q.y} · Q${q.n}</span>${q.t.map((x, j) => `<span class="chip${j ? "" : " main"}">${esc(x)}</span>`).join("")}</div>
+          <div class="text">${esc(q.q)}</div><div class="opts">${opts}</div>
+          <div class="actions"><span class="muted">${ans ? "Answer: (" + ans + ")" : "No answer key."} Right answer:</span>${LETTERS.map(L => `<button data-set="${i}" data-l="${L}"${ans === L ? ' class="active"' : ""}>${L}</button>`).join("")}</div></div>`;
+      }).join("");
+      review.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => {
+        const q = byId.get(b.dataset.set);
+        setAnswer(q, answerFor(q) === b.dataset.l ? "" : b.dataset.l);
+        const y = window.scrollY; results(); window.scrollTo(0, y);
+      }));
+      app.querySelectorAll("[data-jump]").forEach(b => b.addEventListener("click", () => document.getElementById("rq-" + b.dataset.jump).scrollIntoView({ behavior: "smooth", block: "start" })));
+      document.getElementById("again").onclick = () => { t = null; store.set("upsc_test", null); setup(); };
+      document.getElementById("copykey").onclick = async () => {
+        try { await navigator.clipboard.writeText(keyAsText()); document.getElementById("copykey").textContent = "Copied"; }
+        catch { prompt("Copy this into pyq-answers.js:", keyAsText()); }
+      };
+    }
+
+    if (t && t.ids && t.ids.every(i => byId.has(i))) {
+      if (!t.finished && !remaining()) finish(); else run();
+    } else setup();
+  </script>
+</body>
+</html>

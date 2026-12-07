@@ -174,7 +174,9 @@ function layout() {
     n.span = size;
     const kids = n.children;
     const total = kids.reduce((sum, child) => sum + child.size, 0);
-    kids.forEach(child => {
+    // On the left half the circle runs upwards: reverse sub-topics so they still read top to bottom
+    const ordered = n.depth >= TOPIC && Math.cos(n.angle) < 0 ? [...kids].reverse() : kids;
+    ordered.forEach(child => {
       const share = (size * child.size) / total;
       const gap = (share * (child.gap || 0)) / child.size;
       place(child, start + gap / 2, share - gap);
@@ -409,29 +411,45 @@ svg.addEventListener("wheel", e => {
   zoom(Math.exp(-e.deltaY * 0.0015), e.clientX - rect.left, e.clientY - rect.top);
 }, { passive: false });
 
-// Drag to pan. A drag must not count as a click on a box.
-let drag = null;
+// Drag to pan, pinch with two fingers to zoom. A drag must not count as a click on a box.
+const pointers = new Map();
 let dragged = false;
+let pinch = 0;
 svg.addEventListener("pointerdown", e => {
-  drag = { x: e.clientX, y: e.clientY };
-  dragged = false;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) dragged = false;
+  pinch = 0;
 });
 window.addEventListener("pointermove", e => {
-  if (!drag) return;
-  const dx = e.clientX - drag.x;
-  const dy = e.clientY - drag.y;
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p.x;
+  const dy = e.clientY - p.y;
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const before = Math.hypot(a.x - b.x, a.y - b.y);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const [c, d] = [...pointers.values()];
+    const now = Math.hypot(c.x - d.x, c.y - d.y);
+    const rect = svg.getBoundingClientRect();
+    dragged = true;
+    if (before) zoom(now / before, (c.x + d.x) / 2 - rect.left, (c.y + d.y) / 2 - rect.top);
+    return;
+  }
   if (!dragged && Math.hypot(dx, dy) < 4) return;
   dragged = true;
   svg.classList.add("dragging");
   view.x += dx;
   view.y += dy;
-  drag = { x: e.clientX, y: e.clientY };
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   applyView();
 });
-window.addEventListener("pointerup", () => {
-  drag = null;
-  svg.classList.remove("dragging");
-});
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  if (!pointers.size) svg.classList.remove("dragging");
+}
+window.addEventListener("pointerup", endPointer);
+window.addEventListener("pointercancel", endPointer);
 svg.addEventListener("click", e => { if (dragged) e.stopPropagation(); }, true);
 
 window.addEventListener("resize", fit);

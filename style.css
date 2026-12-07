@@ -2,6 +2,7 @@
 
 body {
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -77,3 +78,11 @@ button.active { background: #e6e9f0; border-color: #e6e9f0; color: #0f131c; }
 .node .marks { font-size: 11px; font-weight: 400; }
 .node.match .pill { color: #1d2433; }
 .node.d4 text { font-size: 10px; }
+
+@media (max-width: 700px) {
+  header { gap: 8px; padding: 8px 10px; }
+  h1 { font-size: 16px; width: 100%; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; width: 100%; }
+  .tabs a { padding: 4px 8px; white-space: nowrap; }
+  .hint { display: none; }
+}

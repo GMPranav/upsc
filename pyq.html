@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f131c">
+  <title>Prelims PYQ</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <main>
+    <h2>Prelims GS Paper I: previous year questions</h2>
+    <div class="filters">
+      <input id="search" type="search" placeholder="Search question or options…" aria-label="Search">
+      <select id="year" aria-label="Year"><option value="">All years</option></select>
+      <select id="subject" aria-label="Subject"><option value="">All subjects</option></select>
+      <select id="topic" aria-label="Topic"><option value="">All topics</option></select>
+      <select id="order" aria-label="Order">
+        <option value="new">Newest first</option>
+        <option value="old">Oldest first</option>
+        <option value="rand">Shuffled</option>
+      </select>
+      <button id="starred">★ Starred only</button>
+    </div>
+    <p class="muted" id="count"></p>
+    <p class="muted">Tap an option to try it. "Show answer" needs an answer key: the source data has none yet, so use "Set answer" to record the right option as you check it (kept in this browser). <button id="copykey" style="padding:2px 8px;font-size:12px">Copy my key</button></p>
+    <div id="list"></div>
+    <div class="more"><button id="more">Show more</button></div>
+  </main>
+  <script src="pyq-data.js"></script>
+  <script src="pyq-answers.js"></script>
+  <script src="site.js"></script>
+  <script>
+    topbar("pyq.html", "Prelims PYQ");
+    const $ = id => document.getElementById(id);
+    const PAGE = 30;
+    let shown = PAGE;
+    let rows = [];
+    let seed = 1;
+    const stars = new Set(store.get("upsc_stars", []));
+    const picks = {};      // this visit only: id -> letter
+    const revealed = new Set();
+    const settingKey = new Set();
+
+    // Filter drop-downs
+    const add = (sel, values) => values.forEach(v => { const o = document.createElement("option"); o.value = o.textContent = v; $(sel).append(o); });
+    add("year", [...new Set(PYQ.map(q => q.y))].sort((a, b) => b - a));
+    add("subject", [...new Set(PYQ.map(q => q.s))].sort());
+    add("topic", [...new Set(PYQ.flatMap(q => q.t))].sort());
+
+    function shuffle(a) {
+      let s = seed;
+      const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+      for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+      return a;
+    }
+
+    function filter() {
+      const text = $("search").value.trim().toLowerCase();
+      const y = $("year").value, s = $("subject").value, t = $("topic").value;
+      rows = PYQ.filter(q =>
+        (!y || q.y === +y) && (!s || q.s === s) && (!t || q.t.includes(t)) &&
+        (!$("starred").classList.contains("active") || stars.has(qid(q))) &&
+        (!text || (q.q + " " + q.o.join(" ")).toLowerCase().includes(text)));
+      const order = $("order").value;
+      if (order === "rand") shuffle(rows);
+      else rows.sort((a, b) => (order === "new" ? b.y - a.y : a.y - b.y) || a.n - b.n);
+      shown = PAGE;
+      draw();
+    }
+
+    function card(q) {
+      const id = qid(q), ans = answerFor(q), pick = picks[id], show = revealed.has(id);
+      const opts = q.o.map((text, i) => {
+        const L = LETTERS[i];
+        let cls = "opt";
+        if (pick === L) cls += ans && ans !== "x" ? (ans === L ? " right" : " wrong") : " picked";
+        else if (show && ans === L) cls += " right";
+        return `<button class="${cls}" data-act="pick" data-id="${id}" data-l="${L}"><span class="l">(${L})</span><span>${esc(text)}</span></button>`;
+      }).join("");
+      const chips = q.t.map((t, i) => `<span class="chip${i ? "" : " main"}">${esc(t)}</span>`).join("");
+      let note = "";
+      if (show && !ans) note = `<span class="muted">No answer key for this question yet.</span>`;
+      if (show && ans === "x") note = `<span class="muted">Dropped by UPSC: not scored.</span>`;
+      else if (show && ans) note = `<span class="muted">Answer: (${ans})</span>`;
+      const setter = settingKey.has(id)
+        ? `<span class="muted">Right answer is:</span>` + LETTERS.map(L => `<button data-act="set" data-id="${id}" data-l="${L}"${ans === L ? ' class="active"' : ""}>${L}</button>`).join("") + (ans ? `<button data-act="set" data-id="${id}" data-l="">clear</button>` : "")
+        : "";
+      return `<div class="q" style="--c:${colorOf(q)}" id="q-${id}">
+        <div class="meta"><b>${q.y} · Q${q.n}</b>${chips}</div>
+        <div class="text">${esc(q.q)}</div>
+        <div class="opts">${opts}</div>
+        <div class="actions">
+          <button data-act="show" data-id="${id}">${show ? "Hide answer" : "Show answer"}</button>
+          <button data-act="setmode" data-id="${id}">Set answer</button>
+          <button class="star${stars.has(id) ? " on" : ""}" data-act="star" data-id="${id}">${stars.has(id) ? "★ Starred" : "☆ Star"}</button>
+          ${note}${setter}
+        </div>
+      </div>`;
+    }
+
+    function draw() {
+      $("count").textContent = `${rows.length} question${rows.length === 1 ? "" : "s"}`;
+      $("list").innerHTML = rows.slice(0, shown).map(card).join("") || '<p class="muted">Nothing matches.</p>';
+      $("more").style.display = rows.length > shown ? "" : "none";
+    }
+    function redraw(id) {
+      const q = PYQ.find(x => qid(x) === id), el = $("q-" + id);
+      if (q && el) el.outerHTML = card(q);
+    }
+
+    $("list").addEventListener("click", e => {
+      const b = e.target.closest("button[data-act]");
+      if (!b) return;
+      const id = b.dataset.id, q = PYQ.find(x => qid(x) === id);
+      switch (b.dataset.act) {
+        case "pick": picks[id] = b.dataset.l; if (answerFor(q)) revealed.add(id); break;
+        case "show": revealed.has(id) ? revealed.delete(id) : revealed.add(id); break;
+        case "setmode": settingKey.has(id) ? settingKey.delete(id) : settingKey.add(id); break;
+        case "set": setAnswer(q, b.dataset.l); break;
+        case "star":
+          stars.has(id) ? stars.delete(id) : stars.add(id);
+          store.set("upsc_stars", [...stars]);
+          break;
+      }
+      redraw(id);
+    });
+
+    $("more").addEventListener("click", () => { shown += PAGE; draw(); });
+    $("starred").addEventListener("click", () => { $("starred").classList.toggle("active"); filter(); });
+    $("order").addEventListener("change", () => { seed = (Date.now() % 100000) + 1; filter(); });
+    ["search", "year", "subject", "topic"].forEach(id => $(id).addEventListener("input", filter));
+    $("copykey").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(keyAsText()); $("copykey").textContent = "Copied"; }
+      catch { prompt("Copy this into pyq-answers.js:", keyAsText()); }
+    });
+    filter();
+  </script>
+</body>
+</html>
