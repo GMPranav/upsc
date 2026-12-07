@@ -1,0 +1,79 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+  background: #0f131c;
+  color-scheme: dark;
+  color: #e6e9f0;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: #171c28;
+  border-bottom: 1px solid #2a3142;
+}
+h1 { font-size: 18px; }
+.tabs { display: flex; gap: 4px; margin-right: auto; }
+.tabs a { padding: 4px 12px; border-radius: 6px; color: #9aa3b8; text-decoration: none; border: 1px solid transparent; }
+.tabs a:hover { background: #242b3b; }
+.tabs a.current { color: #e6e9f0; border-color: #3a4358; background: #0f131c; }
+.group { display: flex; align-items: center; gap: 4px; }
+
+button, input, select {
+  font: inherit;
+  padding: 4px 10px;
+  border: 1px solid #3a4358;
+  border-radius: 6px;
+  background: #171c28;
+  color: inherit;
+}
+button { cursor: pointer; }
+button:hover { background: #242b3b; }
+button.active { background: #e6e9f0; border-color: #e6e9f0; color: #0f131c; }
+
+#map { flex: 1; width: 100%; cursor: grab; touch-action: none; user-select: none; }
+#map.dragging { cursor: grabbing; }
+
+.link { fill: none; stroke: var(--c); stroke-opacity: .85; stroke-width: 2; }
+
+.node .box { fill: #171c28; stroke: var(--c); stroke-width: 1.5; }
+.node text { fill: #e6e9f0; font-size: 12px; dominant-baseline: central; text-anchor: middle; }
+.node.parent { cursor: pointer; }
+.node.parent:hover .box { stroke-width: 3; }
+.node.d1 .box, .node.root circle { fill: var(--c); }
+.node.d1 text { fill: #fff; font-weight: 600; }
+.node text .bonus { fill: #ffd43b; }
+.node .bonus-slice { fill: #ffd43b; fill-opacity: .22; pointer-events: none; }
+.node.match .bonus-slice { display: none; }
+.node.d1 text .bonus { fill: #fff3bf; }
+.node.match text .bonus { fill: #7a5200; }
+.key { color: #ffd43b; font-weight: 600; }
+.root text { fill: #fff; font-weight: 600; }
+.node.d2 text { font-weight: 600; }
+/* collapsed: has hidden children */
+/* Each level is a stronger or lighter tint of its paper's colour; boxes with hidden children are brighter */
+.node.d2 .box { fill: color-mix(in srgb, var(--c) 60%, #171c28); }
+.node.d3 .box { fill: color-mix(in srgb, var(--c) 26%, #171c28); }
+.node.d4 .box { fill: color-mix(in srgb, var(--c) 14%, #171c28); }
+.node.collapsed.d2 .box { fill: color-mix(in srgb, var(--c) 78%, #171c28); }
+.node.collapsed.d3 .box { fill: color-mix(in srgb, var(--c) 45%, #171c28); }
+.node.d2 text { fill: #fff; }
+.node.match .box { fill: #ffe066; stroke: #b8860b; stroke-width: 3; }
+.node.match text { fill: #1d2433; }
+.node.root circle { fill: #2a3142; stroke: var(--c); stroke-width: 2; }
+.root text { text-anchor: middle; font-size: 14px; }
+
+.hint { padding: 6px 16px; font-size: 12px; color: #9aa3b8; background: #171c28; border-top: 1px solid #2a3142; }
+.node .pill { fill: none; stroke: currentColor; stroke-opacity: .7; stroke-width: 1; color: #e6e9f0; }
+.node.d1 .pill, .node.d2 .pill { color: #fff; }
+.node .marks { font-size: 11px; font-weight: 400; }
+.node.match .pill { color: #1d2433; }
+.node.d4 text { font-size: 10px; }

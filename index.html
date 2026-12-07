@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UPSC Mains Mind-Map</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>UPSC Mains Mind-Map</h1>
+    <nav class="tabs">
+      <a href="index.html" class="current">Mains</a>
+      <a href="prelims.html">Prelims</a>
+      <a href="csat.html">CSAT</a>
+    </nav>
+    <label class="group">Centre:
+      <select id="focus"></select>
+    </label>
+    <div class="group" id="levels">
+      <span>Show up to:</span>
+      <button data-level="1">Paper</button>
+      <button data-level="2">Subject</button>
+      <button data-level="3">Topic</button>
+      <button data-level="4">Sub-Topic</button>
+    </div>
+    <input id="search" type="search" placeholder="Search topics…" aria-label="Search topics">
+    <span id="matches"></span>
+    <div class="group">
+      <button id="zoomIn" title="Zoom in">+</button>
+      <button id="zoomOut" title="Zoom out">−</button>
+      <button id="fit">Fit</button>
+    </div>
+  </header>
+
+  <svg id="map"><g id="viewport"></g></svg>
+  <p class="hint">Click a box to expand / collapse · Drag to pan · Scroll to zoom · Hover for details · Right-click a paper or subject to centre it, click the centre to go back · Number = primary-topic marks, <span class="key">+ gold</span> = secondary-topic bonus (30%)</p>
+
+  <script src="data.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
