@@ -67,7 +67,16 @@ const SYLLABUS = { name: "UPSC Prelims", unit: "questions per year", decimals: 1
       "East and Central Asia",
       "SEA and Oceania",
     ] },
-    { name: "Core Geography", marks: 9.0, bonus: 1.45 },
+    { name: "Core Geography", marks: 9.0, bonus: 1.45, children: [
+      "Geomorphology",
+      "Population Geography",
+      "Climatology",
+      "Oceanography",
+      "Biogeography",
+      "Economic Geography",
+      "Political Geography",
+      "Indian Physical Geography",
+    ] },
   ] },
   { name: "Society", marks: 6.45, bonus: 0.9, children: [
     { name: "Heritage and Culture", marks: 5.18, bonus: 0.53 },

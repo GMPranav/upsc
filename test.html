@@ -11,14 +11,13 @@
 </head>
 <body>
   <main id="app"></main>
-  <script src="pyq-data.js"></script>
-  <script src="pyq-answers.js"></script>
+  <script src="paper.js"></script>
   <script src="site.js"></script>
   <script>
     topbar("test.html", "Random test");
     const app = document.getElementById("app");
     const byId = new Map(PYQ.map(q => [qid(q), q]));
-    const MARKS = 2, NEGATIVE = 0.66;               // Prelims GS Paper I: 2 marks, 1/3 negative
+    const MARKS = PAPER.marks, NEGATIVE = PAPER.negative;   // one third negative
     const years = [...new Set(PYQ.map(q => q.y))].sort();
 
     // How many of each topic a real paper has: share of primary tags over all 11 papers
@@ -39,10 +38,16 @@
     }
     const shuffled = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
+    // CSAT questions that share a passage or a set of directions
+    const setKey = q => q.c && (q.t[0] === "Reading comprehension" || /^(Directions|Passage)/.test(q.q)) && q.q.length > 250
+      ? `${q.y}|${q.q.slice(0, 200)}` : qid(q);
+    const bySets = list => [...list.reduce((m, q) => m.set(setKey(q), [...(m.get(setKey(q)) || []), q]), new Map()).values()];
+
     function draw(n, from, to, preferNew) {
-      const seen = new Set(store.get("upsc_seen", []));
+      const seen = new Set(store.get(PAPER.seenStore, []));
       const pool = PYQ.filter(q => q.y >= from && q.y <= to && answerFor(q) !== "x"); // dropped questions are not scored
-      const order = list => preferNew ? [...shuffled(list.filter(q => !seen.has(qid(q)))), ...shuffled(list.filter(q => seen.has(qid(q))))] : shuffled(list);
+      const mix = list => shuffled(bySets(list)).flatMap(set => set.sort((a, b) => a.n - b.n));
+      const order = list => preferNew ? [...mix(list.filter(q => !seen.has(qid(q)))), ...mix(list.filter(q => seen.has(qid(q))))] : mix(list);
       const picked = [], used = new Set();
       const plan = blueprint(n);
       for (const [topic, want] of Object.entries(plan)) {
@@ -60,24 +65,26 @@
           }
         }
       }
-      return shuffled(picked).map(qid);
+      return shuffled(bySets(picked)).flatMap(set => set.sort((a, b) => a.n - b.n)).map(qid);
     }
 
-    let t = store.get("upsc_test", null);
+    let t = store.get(PAPER.testStore, null);
     let timerId = null;
-    const save = () => store.set("upsc_test", t);
+    const save = () => store.set(PAPER.testStore, t);
 
     // ---------- Setup ----------
     function setup() {
       clearInterval(timerId);
       const opts = years.map(y => `<option>${y}</option>`).join("");
-      const sizes = [100, 50, 25, 10].map(n => `<option value="${n}">${n} questions${n === 100 ? " (full paper)" : ""}</option>`).join("");
+      const sizes = PAPER.sizes.map(n => `<option value="${n}">${n} questions${n === PAPER.full ? " (full paper)" : ""}</option>`).join("");
       app.innerHTML = `
-        <h2>Random test</h2>
-        <p class="lead">Questions are drawn from the 1,100 GS Paper I questions of 2016-2026, in the same topic proportions as a real paper (each topic's share of primary tags). Scoring: +2 for a right answer, -0.66 for a wrong one.</p>
+        ${paperSwitch("test.html")}
+        <h2>Random test: ${PAPER.short}</h2>
+        <p class="lead">Questions are drawn from the ${PYQ.length.toLocaleString("en-IN")} ${PAPER.name} questions of 2016-2026, in the same topic proportions as a real paper (each topic's share of primary tags). Scoring: +${MARKS} for a right answer, -${NEGATIVE.toFixed(2)} for a wrong one.</p>
+        ${PAPER.id === "csat" ? `<p class="muted">Questions on the same passage come together.</p>` : ""}
         <div class="form">
           <label>Questions<select id="n">${sizes}</select></label>
-          <label>Time (minutes)<input id="mins" type="number" min="1" max="300" value="120"></label>
+          <label>Time (minutes)<input id="mins" type="number" min="1" max="300"></label>
           <label>From year<select id="from">${opts}</select></label>
           <label>To year<select id="to">${opts}</select></label>
           <label class="check"><input id="fresh" type="checkbox" checked> Prefer questions I haven't seen in earlier tests</label>
@@ -92,7 +99,13 @@
       $("to").value = years[years.length - 1];
       const showBp = () => {
         const plan = blueprint(+$("n").value);
-        $("mins").value = Math.round(+$("n").value * 1.2);
+        $("mins").value = Math.round(+$("n").value * PAPER.minutes);
+        if (PAPER.id === "csat") {            // topics are the top level here
+          const list = Object.entries(plan).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
+          $("bp").innerHTML = `<table><tr><th>Topic</th><th class="n">Questions</th></tr>` + list.map(([tp, c]) =>
+            `<tr><td><div class="bp-bar" style="--c:${SUBJECT_COLORS[tp]};width:${c * 200 / +$("n").value}%"></div>${esc(tp)}</td><td class="n">${c}</td></tr>`).join("") + "</table>";
+          return;
+        }
         const bySubject = {};
         for (const [topic, k] of Object.entries(plan)) (bySubject[subjectOf[topic]] ||= []).push([topic, k]);
         const subs = Object.entries(bySubject).map(([s, l]) => [s, l.reduce((a, b) => a + b[1], 0), l]).sort((a, b) => b[1] - a[1]);
@@ -101,12 +114,12 @@
           l.sort((a, b) => b[1] - a[1]).filter(x => x[1]).map(([tp, c]) => `<tr><td class="muted" style="padding-left:22px">${esc(tp)}</td><td class="n muted">${c}</td></tr>`).join("")).join("") + "</table>";
       };
       $("n").addEventListener("change", showBp); showBp();
-      $("reset").addEventListener("click", () => { store.set("upsc_seen", []); $("reset").textContent = "Done"; });
+      $("reset").addEventListener("click", () => { store.set(PAPER.seenStore, []); $("reset").textContent = "Done"; });
       $("start").addEventListener("click", () => {
         const from = +$("from").value, to = +$("to").value;
         if (from > to) { alert("'From year' is after 'To year'."); return; }
         const ids = draw(+$("n").value, from, to, $("fresh").checked);
-        const seen = new Set(store.get("upsc_seen", [])); ids.forEach(i => seen.add(i)); store.set("upsc_seen", [...seen]);
+        const seen = new Set(store.get(PAPER.seenStore, [])); ids.forEach(i => seen.add(i)); store.set(PAPER.seenStore, [...seen]);
         t = { ids, picks: {}, flags: [], cur: 0, start: Date.now(), limit: Math.max(1, +$("mins").value) * 60, neg: $("neg").checked, finished: false };
         save(); run();
       });
@@ -122,10 +135,11 @@
       const q = byId.get(t.ids[t.cur]), id = qid(q), pick = t.picks[id];
       const pal = t.ids.map((i, k) => `<button data-go="${k}" class="${t.picks[i] ? "done" : ""} ${t.flags.includes(i) ? "flag" : ""} ${k === t.cur ? "here" : ""}">${k + 1}</button>`).join("");
       app.innerHTML = `
-        <div class="bar"><b>Question ${t.cur + 1} of ${t.ids.length}</b><span class="timer" id="clock">${clock(remaining())}</span>
+        ${paperSwitch("test.html")}
+        <div class="bar"><b>${PAPER.short} · Question ${t.cur + 1} of ${t.ids.length}</b><span class="timer" id="clock">${clock(remaining())}</span>
           <button id="finish" class="primary">Submit test</button></div>
         <div class="q" style="--c:${colorOf(q)}">
-          <div class="text">${esc(q.q)}</div>
+          ${body(q)}
           <div class="opts">${q.o.map((o, i) => `<button class="opt${pick === LETTERS[i] ? " picked" : ""}" data-pick="${LETTERS[i]}"><span class="l">(${LETTERS[i]})</span><span>${esc(o)}</span></button>`).join("")}</div>
         </div>
         <div class="actions" style="margin-bottom:6px">
@@ -168,17 +182,19 @@
         if (ans === "x") continue;                // dropped by UPSC: not scored
         if (!p) { skipped++; row.skipped++; }
         else if (!ans) { unknown++; row.unknown++; }
-        else if (p === ans) { right++; row.right++; }
+        else if (ans.includes(p)) { right++; row.right++; }
         else { wrong++; row.wrong++; }
       }
       const score = right * MARKS - (t.neg ? wrong * NEGATIVE : 0);
       const checked = right + wrong;
-      const pal = t.ids.map((i, k) => { const a = answerFor(byId.get(i)), p = t.picks[i]; return `<button data-jump="${k}" class="${p && a && a !== "x" ? (p === a ? "ok" : "bad") : p ? "done" : ""}">${k + 1}</button>`; }).join("");
+      const pal = t.ids.map((i, k) => { const a = answerFor(byId.get(i)), p = t.picks[i]; return `<button data-jump="${k}" class="${p && a && a !== "x" ? (a.includes(p) ? "ok" : "bad") : p ? "done" : ""}">${k + 1}</button>`; }).join("");
       app.innerHTML = `
-        <h2>Result</h2>
+        ${paperSwitch("test.html")}
+        <h2>Result: ${PAPER.short}</h2>
         <div class="score">${checked || unknown === 0 ? score.toFixed(2) : "-"} <span class="muted">/ ${(t.ids.length * MARKS).toFixed(0)}</span></div>
+        ${PAPER.qualify && !unknown ? `<p><b>${score >= PAPER.qualify * t.ids.length * MARKS ? "Above" : "Below"}</b> the ${PAPER.qualify * 100}% qualifying mark (${(PAPER.qualify * t.ids.length * MARKS).toFixed(1)}).</p>` : ""}
         <p>${right} right · ${wrong} wrong · ${skipped} skipped${unknown ? ` · <b>${unknown} answered but have no answer key</b>` : ""}</p>
-        ${unknown ? `<p class="muted">The source questions come without answers. Open each question below and tap "Set answer" to record the right option; the score updates and is remembered for the PYQ page too.</p>` : ""}
+        ${unknown ? `<p class="muted">For a question with no key, mark the right option under it below; the score updates and is remembered for the PYQ page too.</p>` : ""}
         <h3>By subject</h3>
         <table><tr><th>Subject</th><th class="n">Right</th><th class="n">Wrong</th><th class="n">Skipped</th><th class="n">No key</th></tr>
         ${Object.entries(bySubject).sort().map(([s, r]) => `<tr><td>${s}</td><td class="n">${r.right}</td><td class="n">${r.wrong}</td><td class="n">${r.skipped}</td><td class="n">${r.unknown}</td></tr>`).join("")}</table>
@@ -192,12 +208,12 @@
         const q = byId.get(i), ans = answerFor(q), p = t.picks[i];
         const opts = q.o.map((o, x) => {
           const L = LETTERS[x];
-          const cls = ans && ans === L ? " right" : p === L ? (ans ? " wrong" : " picked") : "";
+          const cls = ans.includes(L) ? " right" : p === L ? (ans ? " wrong" : " picked") : "";
           return `<div class="opt${cls}"><span class="l">(${L})</span><span>${esc(o)}${p === L ? " ← you" : ""}</span></div>`;
         }).join("");
         return `<div class="q" id="rq-${k}" style="--c:${colorOf(q)}"><div class="meta"><b>Q${k + 1}</b><span>${q.y} · Q${q.n}</span>${q.t.map((x, j) => `<span class="chip${j ? "" : " main"}">${esc(x)}</span>`).join("")}</div>
-          <div class="text">${esc(q.q)}</div><div class="opts">${opts}</div>
-          <div class="actions"><span class="muted">${ans ? "Answer: (" + ans + ")" : "No answer key."} Right answer:</span>${LETTERS.map(L => `<button data-set="${i}" data-l="${L}"${ans === L ? ' class="active"' : ""}>${L}</button>`).join("")}</div></div>`;
+          ${body(q)}<div class="opts">${opts}</div>
+          <div class="actions"><span class="muted">${ans === "x" ? "Dropped by UPSC." : ans ? "Answer: " + keyText(ans) : "No answer key."} Right answer:</span>${LETTERS.map(L => `<button data-set="${i}" data-l="${L}"${ans === L ? ' class="active"' : ""}>${L}</button>`).join("")}</div></div>`;
       }).join("");
       review.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => {
         const q = byId.get(b.dataset.set);
@@ -205,10 +221,10 @@
         const y = window.scrollY; results(); window.scrollTo(0, y);
       }));
       app.querySelectorAll("[data-jump]").forEach(b => b.addEventListener("click", () => document.getElementById("rq-" + b.dataset.jump).scrollIntoView({ behavior: "smooth", block: "start" })));
-      document.getElementById("again").onclick = () => { t = null; store.set("upsc_test", null); setup(); };
+      document.getElementById("again").onclick = () => { t = null; store.set(PAPER.testStore, null); setup(); };
       document.getElementById("copykey").onclick = async () => {
         try { await navigator.clipboard.writeText(keyAsText()); document.getElementById("copykey").textContent = "Copied"; }
-        catch { prompt("Copy this into pyq-answers.js:", keyAsText()); }
+        catch { prompt(`Copy this into ${PAPER.keyFile}:`, keyAsText()); }
       };
     }
 

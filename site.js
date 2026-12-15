@@ -3,6 +3,10 @@ const SUBJECT_COLORS = {
   "History": "#e8590c", "Geography": "#2f9e44", "Society": "#d6336c", "Polity": "#1c7ed6",
   "International Relations": "#5f3dc4", "Economy": "#d4a017", "Ecology": "#0ca678",
   "Science": "#15aabf", "Internal Security": "#e03131",
+  // CSAT topics
+  "Reading comprehension": "#1c7ed6", "Logical & quantitative reasoning": "#2f9e44", "Number theory": "#e8590c",
+  "Arithmetic & numeracy": "#d4a017", "Data sufficiency": "#5f3dc4", "Counting & combinatorics": "#d6336c",
+  "Critical reasoning": "#15aabf", "Data interpretation": "#e03131", "Statement validity": "#0ca678",
 };
 const LETTERS = ["a", "b", "c", "d"];
 
@@ -25,7 +29,7 @@ const store = {
   set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage full or blocked */ } },
 };
 
-const qid = q => `${q.y}-${q.n}`;
+const qid = q => `${q.c ? "c" : ""}${q.y}-${q.n}`;   // CSAT ids start with "c"
 
 // Correct answers: pyq-answers.js, plus any you set on these pages (kept in this browser only)
 function answerFor(q) {
@@ -39,8 +43,9 @@ function setAnswer(q, letter) {
 }
 function keyAsText() {
   const all = { ...(typeof PYQ_ANSWERS !== "undefined" ? PYQ_ANSWERS : {}), ...store.get("upsc_key", {}) };
-  const lines = Object.keys(all).sort((a, b) => {
-    const [ya, na] = a.split("-").map(Number), [yb, nb] = b.split("-").map(Number);
+  const csat = typeof PAPER !== "undefined" && PAPER.id === "csat";
+  const lines = Object.keys(all).filter(k => k.startsWith("c") === csat).sort((a, b) => {
+    const [ya, na] = a.replace("c", "").split("-").map(Number), [yb, nb] = b.replace("c", "").split("-").map(Number);
     return ya - yb || na - nb;
   }).map(k => `  "${k}": "${all[k]}",`);
   return "const PYQ_ANSWERS = {\n" + lines.join("\n") + "\n};\n";
@@ -48,3 +53,17 @@ function keyAsText() {
 
 const colorOf = q => SUBJECT_COLORS[q.s] || "#3a4358";
 const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+// "cd" in a key means UPSC accepted either
+const keyText = ans => `(${ans.split("").join(" or ")})`;
+
+// Question body: text, any "| a | b |" tables in it, and the figure cropped from the paper
+function body(q) {
+  const html = esc(q.q).replace(/(?:^\|.*\|[ \t]*(?:\n|$))+/gm, block => {
+    const rows = block.trim().split("\n").filter(r => !/^\|[\s:|-]+\|\s*$/.test(r))
+      .map(r => r.trim().slice(1, -1).split("|").map(c => c.trim()));
+    return `<div class="qt"><table>` + rows.map((r, i) =>
+      "<tr>" + r.map(c => i ? `<td>${c}</td>` : `<th>${c}</th>`).join("") + "</tr>").join("") + "</table></div>";
+  });
+  return `<div class="text">${html}</div>` + (q.img ? `<img class="fig" src="${q.img}" alt="Figure from the question paper" loading="lazy">` : "");
+}

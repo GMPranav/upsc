@@ -78,7 +78,16 @@ const SYLLABUS = {
           "East and Central Asia",
           "SEA and Oceania",
         ] },
-        { name: "Core Geography", marks: 1075, bonus: 75.75 },
+        { name: "Core Geography", marks: 1075, bonus: 75.75, children: [
+          "Geomorphology",
+          "Population Geography",
+          "Climatology",
+          "Oceanography",
+          "Biogeography",
+          "Economic Geography",
+          "Political Geography",
+          "Indian Physical Geography",
+        ] },
       ] },
       { name: "Society", marks: 1057.5, bonus: 180.62, children: [
         { name: "Heritage and Culture", marks: 230, bonus: 39 },

@@ -24,6 +24,8 @@
     <div class="grid">
       <a class="card" href="pyq.html" style="--c:#2f9e44"><b>Prelims PYQ</b><span>All 1,100 GS Paper I questions, 2016-2026. Filter by year, subject and topic; star questions to revisit.</span></a>
       <a class="card" href="test.html" style="--c:#d6336c"><b>Random test</b><span>Mock papers with the same topic proportions as a real Prelims paper, with timer and negative marking.</span></a>
+      <a class="card" href="pyq.html?paper=csat" style="--c:#339af0"><b>CSAT PYQ</b><span>All 880 Paper II questions, 2016-2026. Filter by year and topic; star questions to revisit.</span></a>
+      <a class="card" href="test.html?paper=csat" style="--c:#5f3dc4"><b>CSAT test</b><span>80-question mocks in real topic proportions, with passage sets kept together.</span></a>
     </div>
     <p id="resume" class="muted"></p>
     <p class="muted">Works on phones: open the site in your browser and use "Add to Home screen" to install it as an app.</p>
@@ -31,12 +33,11 @@
   <script src="site.js"></script>
   <script>
     topbar("index.html", "UPSC Prep Hub");
-    const t = store.get("upsc_test", null);
-    if (t && !t.finished) {
-      const done = Object.keys(t.picks || {}).length;
-      document.getElementById("resume").innerHTML =
-        `A test is in progress (${done} of ${t.ids.length} answered). <a href="test.html">Resume it</a>.`;
-    }
+    document.getElementById("resume").innerHTML = [["upsc_test", "A GS test", "test.html"], ["upsc_test_csat", "A CSAT test", "test.html?paper=csat"]]
+      .map(([key, name, href]) => [store.get(key, null), name, href])
+      .filter(([t]) => t && !t.finished)
+      .map(([t, name, href]) => `${name} is in progress (${Object.keys(t.picks || {}).length} of ${t.ids.length} answered). <a href="${href}">Resume it</a>.`)
+      .join("<br>");
   </script>
 </body>
 </html>
