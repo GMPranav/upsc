@@ -211,9 +211,9 @@
           const cls = ans.includes(L) ? " right" : p === L ? (ans ? " wrong" : " picked") : "";
           return `<div class="opt${cls}"><span class="l">(${L})</span><span>${esc(o)}${p === L ? " ← you" : ""}</span></div>`;
         }).join("");
-        return `<div class="q" id="rq-${k}" style="--c:${colorOf(q)}"><div class="meta"><b>Q${k + 1}</b><span>${q.y} · Q${q.n}</span>${q.t.map((x, j) => `<span class="chip${j ? "" : " main"}">${esc(x)}</span>`).join("")}</div>
+        return `<div class="q" id="rq-${k}" style="--c:${colorOf(q)}"><div class="meta"><b>Q${k + 1}</b><span>${q.y} · Q${q.n}</span>${chipsFor(q)}</div>
           ${body(q)}<div class="opts">${opts}</div>
-          <div class="actions"><span class="muted">${ans === "x" ? "Dropped by UPSC." : ans ? "Answer: " + keyText(ans) : "No answer key."} Right answer:</span>${LETTERS.map(L => `<button data-set="${i}" data-l="${L}"${ans === L ? ' class="active"' : ""}>${L}</button>`).join("")}</div></div>`;
+          <div class="actions"><span class="muted">${ans === "x" ? "Dropped by UPSC." : ans ? "Answer: " + keyText(ans) : "No answer key."} Right answer:</span>${LETTERS.map(L => `<button data-set="${i}" data-l="${L}"${ans === L ? ' class="active"' : ""}>${L}</button>`).join("")}</div>${explainHtml(q, ans)}</div>`;
       }).join("");
       review.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => {
         const q = byId.get(b.dataset.set);

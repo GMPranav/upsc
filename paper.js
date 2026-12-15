@@ -7,11 +7,11 @@ const PAPER = new URLSearchParams(location.search).get("paper") === "csat" ? {
   qualify: 0.33, testStore: "upsc_test_csat", seenStore: "upsc_seen_csat",
 } : {
   id: "gs", name: "GS Paper I", short: "GS Paper I",
-  data: "pyq-data.js", key: "pyq-answers.js", keyFile: "pyq-answers.js",
+  data: "pyq-data.js", key: "pyq-answers.js", extra: "pyq-pw.js", keyFile: "pyq-answers.js",
   marks: 2, negative: 0.66, minutes: 1.2, sizes: [100, 50, 25, 10], full: 100,
   qualify: 0, testStore: "upsc_test", seenStore: "upsc_seen",
 };
-document.write(`<script src="${PAPER.data}"><\/script><script src="${PAPER.key}"><\/script>`);
+document.write(`<script src="${PAPER.data}"><\/script><script src="${PAPER.key}"><\/script>` + (PAPER.extra ? `<script src="${PAPER.extra}"><\/script>` : ""));
 
 // "GS Paper I | CSAT" switch shown at the top of a page
 const paperSwitch = page => `<nav class="tabs papers">` +

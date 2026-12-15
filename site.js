@@ -54,6 +54,23 @@ function keyAsText() {
 const colorOf = q => SUBJECT_COLORS[q.s] || "#3a4358";
 const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 
+// PW book data for a GS question: sub-topic, explanation, hint (1995-2015 questions carry theirs inline)
+const pwFor = q => (typeof PYQ_PW !== "undefined" && PYQ_PW[qid(q)]) || (q.e ? { s: q.t[0], e: q.e, h: q.h } : {});
+const subOf = q => pwFor(q).s || "";
+// The question's own topic chips, then the sub-topic chip (old questions have only the sub-topic)
+const chipsFor = q => {
+  const p = pwFor(q), sub = p.s ? `<span class="chip sub"${p.i ? ' title="Matched to the closest book topic"' : ""}>${esc(p.s)}${p.i ? " ~" : ""}</span>` : "";
+  return (q.e ? "" : q.t.map((t, i) => `<span class="chip${i ? "" : " main"}">${esc(t)}</span>`).join("")) + sub;
+};
+// Explanation from the PW book, with its hint and extra-edge notes; the site key stays authoritative, so say when the book differs
+function explainHtml(q, ans) {
+  const p = pwFor(q);
+  if (!p.e && !p.h) return "";
+  const diff = p.k && ans && ans !== "x" && !ans.includes(p.k) ? `<p class="warn">The PW book gives (${p.k}) for this question; the site key says ${keyText(ans)}.</p>` : "";
+  const part = (label, t) => t ? `<p><b>${label}</b> ${esc(t)}</p>` : "";
+  return `<div class="expl">${diff}${part("Explanation:", p.e)}${part("Super hint:", p.h)}${part("Extra edge:", p.x)}<span class="muted">Source: PW OnlyIAS 32 Years PYQs</span></div>`;
+}
+
 // "cd" in a key means UPSC accepted either
 const keyText = ans => `(${ans.split("").join(" or ")})`;
 

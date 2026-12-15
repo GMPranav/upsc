@@ -18,6 +18,8 @@
       <select id="year" aria-label="Year"><option value="">All years</option></select>
       <select id="subject" aria-label="Subject"><option value="">All subjects</option></select>
       <select id="topic" aria-label="Topic"><option value="">All topics</option></select>
+      <select id="sub" aria-label="Sub-topic"><option value="">All sub-topics</option></select>
+      <label class="muted" id="oldwrap"><input type="checkbox" id="old"> Include 1995–2015</label>
       <select id="order" aria-label="Order">
         <option value="new">Newest first</option>
         <option value="old">Oldest first</option>
@@ -54,6 +56,24 @@
     add("year", [...new Set(PYQ.map(q => q.y))].sort((a, b) => b - a));
     add("subject", [...new Set(PYQ.map(q => q.s))].sort());
     add("topic", [...new Set(PYQ.flatMap(q => q.t))].sort());
+    const fillSub = () => {
+      const cur = $("sub").value;
+      $("sub").length = 1;
+      add("sub", [...new Set(PYQ.map(subOf).filter(Boolean))].sort());
+      $("sub").value = cur;
+    };
+    fillSub();
+    // CSAT has no PW book data
+    if (PAPER.id === "csat") { $("sub").hidden = true; $("oldwrap").hidden = true; }
+    // 1995-2015 questions live in their own file and are loaded on demand
+    $("old").addEventListener("change", () => {
+      if ($("old").checked && typeof PYQ_OLD === "undefined") {
+        const s = document.createElement("script");
+        s.src = "pyq-old.js";
+        s.onload = () => { PYQ.push(...PYQ_OLD); add("year", [...new Set(PYQ_OLD.map(q => q.y))].sort((a, b) => b - a)); fillSub(); filter(); };
+        document.head.append(s);
+      } else filter();
+    });
 
     function shuffle(a) {
       let s = seed;
@@ -65,7 +85,9 @@
     function filter() {
       const text = $("search").value.trim().toLowerCase();
       const y = $("year").value, s = $("subject").value, t = $("topic").value;
+      const s2 = $("sub").value, old = $("old").checked;
       rows = PYQ.filter(q =>
+        (old || q.y >= 2016) && (!s2 || subOf(q) === s2) &&
         (!y || q.y === +y) && (!s || q.s === s) && (!t || q.t.includes(t)) &&
         (!$("starred").classList.contains("active") || stars.has(qid(q))) &&
         (!text || (q.q + " " + q.o.join(" ")).toLowerCase().includes(text)));
@@ -85,7 +107,7 @@
         else if (show && ans.includes(L)) cls += " right";
         return `<button class="${cls}" data-act="pick" data-id="${id}" data-l="${L}"><span class="l">(${L})</span><span>${esc(text)}</span></button>`;
       }).join("");
-      const chips = q.t.map((t, i) => `<span class="chip${i ? "" : " main"}">${esc(t)}</span>`).join("");
+      const chips = chipsFor(q);
       let note = "";
       if (show && !ans) note = `<span class="muted">No answer key for this question yet.</span>`;
       if (show && ans === "x") note = `<span class="muted">Dropped by UPSC: not scored.</span>`;
@@ -103,6 +125,7 @@
           <button class="star${stars.has(id) ? " on" : ""}" data-act="star" data-id="${id}">${stars.has(id) ? "★ Starred" : "☆ Star"}</button>
           ${note}${setter}
         </div>
+        ${show ? explainHtml(q, ans) : ""}
       </div>`;
     }
 
@@ -136,7 +159,7 @@
     $("more").addEventListener("click", () => { shown += PAGE; draw(); });
     $("starred").addEventListener("click", () => { $("starred").classList.toggle("active"); filter(); });
     $("order").addEventListener("change", () => { seed = (Date.now() % 100000) + 1; filter(); });
-    ["search", "year", "subject", "topic"].forEach(id => $(id).addEventListener("input", filter));
+    ["search", "year", "subject", "topic", "sub"].forEach(id => $(id).addEventListener("input", filter));
     $("copykey").addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(keyAsText()); $("copykey").textContent = "Copied"; }
       catch { prompt(`Copy this into ${PAPER.keyFile}:`, keyAsText()); }
