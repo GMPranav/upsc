@@ -19,7 +19,7 @@
       <select id="subject" aria-label="Subject"><option value="">All subjects</option></select>
       <select id="topic" aria-label="Topic"><option value="">All topics</option></select>
       <select id="sub" aria-label="Sub-topic"><option value="">All sub-topics</option></select>
-      <label class="muted" id="oldwrap"><input type="checkbox" id="old"> Include 1995–2015</label>
+      <label class="muted" id="oldwrap"><input type="checkbox" id="old"> <span id="oldlabel"></span></label>
       <select id="order" aria-label="Order">
         <option value="new">Newest first</option>
         <option value="old">Oldest first</option>
@@ -40,8 +40,6 @@
     $("papers").innerHTML = paperSwitch("pyq.html");
     $("title").textContent = `Prelims ${PAPER.name}: previous year questions`;
     $("hint").textContent = 'Tap an option to try it, or "Show answer". "Set answer" overrides the key in this browser.';
-    // CSAT has no level above its topics, so the subject filter would repeat the topic one
-    if (PAPER.id === "csat") $("subject").hidden = true;
     const PAGE = 30;
     let shown = PAGE;
     let rows = [];
@@ -55,24 +53,38 @@
     const add = (sel, values) => values.forEach(v => { const o = document.createElement("option"); o.value = o.textContent = v; $(sel).append(o); });
     add("year", [...new Set(PYQ.map(q => q.y))].sort((a, b) => b - a));
     add("subject", [...new Set(PYQ.map(q => q.s))].sort());
-    add("topic", [...new Set(PYQ.flatMap(q => q.t))].sort());
-    const fillSub = () => {
-      const cur = $("sub").value;
-      $("sub").length = 1;
-      add("sub", [...new Set(PYQ.map(subOf).filter(Boolean))].sort());
-      $("sub").value = cur;
+    // topic / sub-topic lists only offer what exists under the current subject (and topic)
+    const pool = () => PYQ.filter(q => $("old").checked || (q.y >= 2016 && !q.p));
+    const refill = (id, values) => {
+      const cur = $(id).value;
+      $(id).length = 1;
+      add(id, [...new Set(values)].sort());
+      $(id).value = [...$(id).options].some(o => o.value === cur) ? cur : "";
     };
-    fillSub();
-    // CSAT has no PW book data
-    if (PAPER.id === "csat") { $("sub").hidden = true; $("oldwrap").hidden = true; }
+    const fillTopic = () => { const s = $("subject").value; refill("topic", pool().filter(q => !s || q.s === s).map(q => q.t[0])); };
+    const fillSub = () => {
+      const s = $("subject").value, t = $("topic").value;
+      refill("sub", pool().filter(q => (!s || q.s === s) && (!t || q.t[0] === t)).map(subOf).filter(Boolean));
+    };
+    const fillAll = () => { fillTopic(); fillSub(); };
+    fillAll();
+    let moreLoaded = false;
+    if (PAPER.more) $("oldlabel").textContent = PAPER.moreLabel; else $("oldwrap").hidden = true;
+    if (PAPER.id === "csat") $("sub").hidden = true;      // its chapters are already the topics
     // 1995-2015 questions live in their own file and are loaded on demand
     $("old").addEventListener("change", () => {
-      if ($("old").checked && typeof PYQ_OLD === "undefined") {
+      if ($("old").checked && !moreLoaded) {
+        moreLoaded = true;
         const s = document.createElement("script");
-        s.src = "pyq-old.js";
-        s.onload = () => { PYQ.push(...PYQ_OLD); add("year", [...new Set(PYQ_OLD.map(q => q.y))].sort((a, b) => b - a)); fillSub(); filter(); };
+        s.src = PAPER.more;
+        s.onload = () => {
+          const extra = PYQ_OLD;
+          PYQ.push(...extra);
+          if (PAPER.id === "gs") add("year", [...new Set(extra.map(q => q.y))].sort((a, b) => b - a));
+          fillAll(); filter();
+        };
         document.head.append(s);
-      } else filter();
+      } else { fillAll(); filter(); }
     });
 
     function shuffle(a) {
@@ -87,7 +99,7 @@
       const y = $("year").value, s = $("subject").value, t = $("topic").value;
       const s2 = $("sub").value, old = $("old").checked;
       rows = PYQ.filter(q =>
-        (old || q.y >= 2016) && (!s2 || subOf(q) === s2) &&
+        (old || (q.y >= 2016 && !q.p)) && (!s2 || subOf(q) === s2) &&
         (!y || q.y === +y) && (!s || q.s === s) && (!t || q.t.includes(t)) &&
         (!$("starred").classList.contains("active") || stars.has(qid(q))) &&
         (!text || (q.q + " " + q.o.join(" ")).toLowerCase().includes(text)));
@@ -159,7 +171,9 @@
     $("more").addEventListener("click", () => { shown += PAGE; draw(); });
     $("starred").addEventListener("click", () => { $("starred").classList.toggle("active"); filter(); });
     $("order").addEventListener("change", () => { seed = (Date.now() % 100000) + 1; filter(); });
-    ["search", "year", "subject", "topic", "sub"].forEach(id => $(id).addEventListener("input", filter));
+    ["search", "year", "sub"].forEach(id => $(id).addEventListener("input", filter));
+    $("subject").addEventListener("input", () => { fillAll(); filter(); });
+    $("topic").addEventListener("input", () => { fillSub(); filter(); });
     $("copykey").addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(keyAsText()); $("copykey").textContent = "Copied"; }
       catch { prompt(`Copy this into ${PAPER.keyFile}:`, keyAsText()); }

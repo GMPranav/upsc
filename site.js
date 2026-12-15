@@ -3,7 +3,9 @@ const SUBJECT_COLORS = {
   "History": "#e8590c", "Geography": "#2f9e44", "Society": "#d6336c", "Polity": "#1c7ed6",
   "International Relations": "#5f3dc4", "Economy": "#d4a017", "Ecology": "#0ca678",
   "Science": "#15aabf", "Internal Security": "#e03131",
-  // CSAT topics
+  // CSAT units
+  "Quant": "#e8590c", "Logical Reasoning": "#2f9e44", "Reading Comprehension": "#1c7ed6", "General Knowledge": "#868e96",
+  // CSAT topics (old)
   "Reading comprehension": "#1c7ed6", "Logical & quantitative reasoning": "#2f9e44", "Number theory": "#e8590c",
   "Arithmetic & numeracy": "#d4a017", "Data sufficiency": "#5f3dc4", "Counting & combinatorics": "#d6336c",
   "Critical reasoning": "#15aabf", "Data interpretation": "#e03131", "Statement validity": "#0ca678",
@@ -54,7 +56,7 @@ function keyAsText() {
 const colorOf = q => SUBJECT_COLORS[q.s] || "#3a4358";
 const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 
-// PW book data for a GS question: sub-topic, explanation, hint (1995-2015 questions carry theirs inline)
+// Imported data for a GS question: sub-topic, explanation, hint (1995-2015 questions carry theirs inline)
 const pwFor = q => (typeof PYQ_PW !== "undefined" && PYQ_PW[qid(q)]) || (q.e ? { s: q.t[0], e: q.e, h: q.h } : {});
 const subOf = q => pwFor(q).s || "";
 // The question's own topic chips, then the sub-topic chip (old questions have only the sub-topic)
@@ -62,13 +64,43 @@ const chipsFor = q => {
   const p = pwFor(q), sub = p.s ? `<span class="chip sub"${p.i ? ' title="Matched to the closest book topic"' : ""}>${esc(p.s)}${p.i ? " ~" : ""}</span>` : "";
   return (q.e ? "" : q.t.map((t, i) => `<span class="chip${i ? "" : " main"}">${esc(t)}</span>`).join("")) + sub;
 };
-// Explanation from the PW book, with its hint and extra-edge notes; the site key stays authoritative, so say when the book differs
+// Imported explanation, with its hint and extra-edge notes; the site key stays authoritative, so say when the book differs
+// Break an explanation into readable pieces: per-statement points with a tick/cross, paragraphs, an answer line
+function fmtExpl(t) {
+  let text = esc(t).trim(), ans = "";
+  const am = text.match(/\s*\b(Answer:\s.*)$/s);
+  if (am) { ans = am[1]; text = text.slice(0, am.index).trim(); }
+  const pts = text.split(/(?<=[.;:)])\s+(?=(?:Statements?|Assumptions?|Inferences?|Conclusions?|Arguments?|Courses? of action|Option|Options)\s+(?:\d|[IVX]+\b|\([a-d1-4]\)))/);
+  let html = "";
+  const mark = s => s.replace(/^((?:Statements?|Assumptions?|Inferences?|Conclusions?|Arguments?|Courses? of action|Options?)\s+(?:\d[\d, and&-]*|[IVX]+\b|\([a-d1-4]\)))/, "<b>$1</b>");
+  // the verdict is the opening clause only ("Statement 1 is incorrect: ..."), never the reasoning that follows it
+  const tone = s => {
+    const head = s.split(/[:.;]/)[0].slice(0, 110);
+    if (/\b(is|are|was|were)\s+(not\s+(correct|true|valid|right|implied)|incorrect|false|wrong|invalid|incorrectly)|\b(does|do|cannot|can't)\s*(not)?\s+(hold|follow)|\btoo (strong|extreme)|\bis out\b|\bcontradict|\bnot (a )?(valid|correct|implied|true)/i.test(head)) return "no";
+    if (/\b(is|are|was|were)\s+(correct|true|valid|right|implied|accurate)|\bholds\b|\bfollows\b|\bis (the )?(answer|best|right)/i.test(head)) return "yes";
+    return "";
+  };
+  if (pts.length > 1) {
+    html += pts.map((s, i) => {
+      if (i === 0 && !/^(Statements?|Assumptions?|Inferences?|Conclusions?|Arguments?|Courses? of action|Options?)\s/.test(s)) return `<p>${s}</p>`;
+      const k = tone(s);
+      return `<div class="pt ${k}"><span class="mk">${k === "yes" ? "✓" : k === "no" ? "✗" : "•"}</span><span>${mark(s)}</span></div>`;
+    }).join("");
+  } else {
+    const sents = text.split(/(?<=[.!?])\s+(?=[A-Z(])/);
+    if (sents.length > 3) for (let i = 0; i < sents.length; i += 2) html += `<p>${sents.slice(i, i + 2).join(" ")}</p>`;
+    else html += `<p>${text}</p>`;
+  }
+  if (ans) html += `<div class="ans">${ans.replace(/^Answer:/, "<b>Answer:</b>")}</div>`;
+  return html;
+}
+
 function explainHtml(q, ans) {
   const p = pwFor(q);
   if (!p.e && !p.h) return "";
-  const diff = p.k && ans && ans !== "x" && !ans.includes(p.k) ? `<p class="warn">The PW book gives (${p.k}) for this question; the site key says ${keyText(ans)}.</p>` : "";
-  const part = (label, t) => t ? `<p><b>${label}</b> ${esc(t)}</p>` : "";
-  return `<div class="expl">${diff}${part("Explanation:", p.e)}${part("Super hint:", p.h)}${part("Extra edge:", p.x)}<span class="muted">Source: PW OnlyIAS 32 Years PYQs</span></div>`;
+  const diff = p.k && ans && ans !== "x" && !ans.includes(p.k) ? `<p class="warn">A second source gives (${p.k}) for this question; the site key says ${keyText(ans)}.</p>` : "";
+  const sect = (cls, label, t) => t ? `<div class="sec ${cls}"><div class="lbl">${label}</div>${fmtExpl(t)}</div>` : "";
+  return `<div class="expl">${diff}${sect("e", "Explanation", p.e)}${sect("h", "💡 Super hint", p.h)}${sect("x", "⚡ Extra edge", p.x)}${p.w ? `<span class="muted">Explanation written for this site</span>` : ""}</div>`;
 }
 
 // "cd" in a key means UPSC accepted either

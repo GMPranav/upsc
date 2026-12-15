@@ -21,10 +21,12 @@
     const years = [...new Set(PYQ.map(q => q.y))].sort();
 
     // How many of each topic a real paper has: share of primary tags over all 11 papers
+    // CSAT: the six reading-comprehension types are drawn as one pool, so a passage stays whole
+    const tk = q => q.s === "Reading Comprehension" ? "Reading Comprehension" : q.t[0];
     const topicCount = {};
-    PYQ.forEach(q => { topicCount[q.t[0]] = (topicCount[q.t[0]] || 0) + 1; });
+    PYQ.forEach(q => { topicCount[tk(q)] = (topicCount[tk(q)] || 0) + 1; });
     const subjectOf = {};
-    PYQ.forEach(q => { subjectOf[q.t[0]] = q.s; });
+    PYQ.forEach(q => { subjectOf[tk(q)] = q.s; });
 
     // Largest remainder: whole numbers that add up to n and follow the real shares
     function blueprint(n) {
@@ -39,7 +41,7 @@
     const shuffled = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
     // CSAT questions that share a passage or a set of directions
-    const setKey = q => q.c && (q.t[0] === "Reading comprehension" || /^(Directions|Passage)/.test(q.q)) && q.q.length > 250
+    const setKey = q => q.c && (q.s === "Reading Comprehension" || /^(Directions|Passage)/.test(q.q)) && q.q.length > 250
       ? `${q.y}|${q.q.slice(0, 200)}` : qid(q);
     const bySets = list => [...list.reduce((m, q) => m.set(setKey(q), [...(m.get(setKey(q)) || []), q]), new Map()).values()];
 
@@ -51,14 +53,14 @@
       const picked = [], used = new Set();
       const plan = blueprint(n);
       for (const [topic, want] of Object.entries(plan)) {
-        for (const q of order(pool.filter(q => q.t[0] === topic)).slice(0, want)) { picked.push(q); used.add(qid(q)); }
+        for (const q of order(pool.filter(q => tk(q) === topic)).slice(0, want)) { picked.push(q); used.add(qid(q)); }
       }
       // A narrow year range can run a topic dry: fill from the same subject, then anywhere
       for (const same of [true, false]) {
         const short = n - picked.length;
         if (short <= 0) break;
         for (const topic of Object.keys(plan)) {
-          const got = picked.filter(q => q.t[0] === topic).length;
+          const got = picked.filter(q => tk(q) === topic).length;
           for (let k = got; k < plan[topic] && picked.length < n; k++) {
             const extra = order(pool.filter(q => !used.has(qid(q)) && (!same || q.s === subjectOf[topic])))[0];
             if (extra) { picked.push(extra); used.add(qid(extra)); }
@@ -100,12 +102,6 @@
       const showBp = () => {
         const plan = blueprint(+$("n").value);
         $("mins").value = Math.round(+$("n").value * PAPER.minutes);
-        if (PAPER.id === "csat") {            // topics are the top level here
-          const list = Object.entries(plan).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
-          $("bp").innerHTML = `<table><tr><th>Topic</th><th class="n">Questions</th></tr>` + list.map(([tp, c]) =>
-            `<tr><td><div class="bp-bar" style="--c:${SUBJECT_COLORS[tp]};width:${c * 200 / +$("n").value}%"></div>${esc(tp)}</td><td class="n">${c}</td></tr>`).join("") + "</table>";
-          return;
-        }
         const bySubject = {};
         for (const [topic, k] of Object.entries(plan)) (bySubject[subjectOf[topic]] ||= []).push([topic, k]);
         const subs = Object.entries(bySubject).map(([s, l]) => [s, l.reduce((a, b) => a + b[1], 0), l]).sort((a, b) => b[1] - a[1]);

@@ -47,9 +47,11 @@ a.card:hover { background: #1d2332; border-color: #3a4358; border-left-color: va
 .card span { color: #9aa3b8; font-size: 13px; }
 
 /* PYQ */
-.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
+.filters label { display: inline-flex; align-items: center; gap: 6px; }
+.filters label input[type=checkbox] { margin: 0; padding: 0; }
 .filters input[type=search] { flex: 1 1 200px; }
-.filters select { flex: 1 1 140px; max-width: 100%; }
+.filters select { flex: 1 1 140px; min-width: 0; max-width: 100%; width: 0; }
 .q {
   border: 1px solid #2a3142; background: #171c28; border-radius: 12px;
   padding: 12px 14px; margin-bottom: 12px; border-left: 5px solid var(--c, #3a4358);
@@ -110,3 +112,27 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 .expl { margin-top: 10px; padding: 10px 12px; border-left: 3px solid #4c6ef5; background: #131826; border-radius: 6px; font-size: 14px; line-height: 1.55; }
 .expl p { margin: 0 0 8px; white-space: pre-line; }
 .expl .warn { color: #ffa94d; }
+.expl .sec { margin: 0 0 12px; }
+.expl .lbl { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #8da2fb; margin-bottom: 6px; }
+.expl .sec.h { padding: 8px 10px; background: #1b2236; border-radius: 6px; }
+.expl .sec.h .lbl { color: #ffd43b; }
+.expl .sec.x .lbl { color: #63e6be; }
+.expl .pt { display: flex; gap: 8px; padding: 6px 8px; margin: 0 0 5px; border-radius: 6px; background: #181e30; }
+.expl .pt.yes { border-left: 3px solid #51cf66; }
+.expl .pt.no { border-left: 3px solid #ff6b6b; }
+.expl .pt .mk { flex: none; width: 1.2em; font-weight: 700; text-align: center; }
+.expl .pt.yes .mk { color: #51cf66; }
+.expl .pt.no .mk { color: #ff6b6b; }
+.expl .pt b { color: #dbe4ff; }
+.expl .ans { margin-top: 6px; padding: 6px 10px; border-radius: 6px; background: #1c2b4a; border: 1px solid #3b5bdb; }
+.expl .ans b { color: #91a7ff; }
+
+/* drop-down arrow with even padding on the right */
+select {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23e8ecf5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 12px 8px;
+}
