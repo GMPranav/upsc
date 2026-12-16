@@ -86,3 +86,7 @@ button.active { background: #e6e9f0; border-color: #e6e9f0; color: #0f131c; }
   .tabs a { padding: 4px 8px; white-space: nowrap; }
   .hint { display: none; }
 }
+
+/* "From year" slider of the Prelims and CSAT maps */
+.years output { display: inline-block; min-width: 72px; font-variant-numeric: tabular-nums; }
+.years input[type=range] { width: 200px; padding: 0; border: 0; background: none; accent-color: #4c6ef5; touch-action: none; }

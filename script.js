@@ -104,11 +104,13 @@ const root = build(SYLLABUS);
 
 // Width weight: a branch's children share its weight in proportion to their own totals,
 // so the wedges inside a subject add up to the subject's total.
-(function share(n, weight) {
+function share(n, weight) {
   n.weight = weight;
   const sum = n.children.reduce((s, c) => s + c.total, 0);
   n.children.forEach(c => share(c, n.depth < TOPIC && sum ? (weight * c.total) / sum : c.total));
-})(root, root.children.reduce((s, c) => s + c.total, 0));
+}
+const reshare = () => share(root, root.children.reduce((s, c) => s + c.total, 0));
+reshare();
 const view = { x: 0, y: 0, k: 1 };
 let focus = root;                 // the node drawn in the centre
 let centreRadius = ROOT_RADIUS;
@@ -242,7 +244,7 @@ function render() {
 
     el("title", {}, g).textContent = [
       n.name,
-      n.marks && `${SYLLABUS.unit ? "Average questions per year" : "PYQ marks"} (${n.period}): ${fmt(n.marks)}`,
+      n.marks && `${typeof YEARS !== "undefined" ? `Questions per ${YEARS.per}-question paper` : SYLLABUS.unit ? "Average questions per year" : "PYQ marks"} (${n.period}): ${fmt(n.marks)}`,
       n.bonus && `Secondary-topic bonus: +${fmt(n.bonus)}`,
       n.date && `Class date: ${n.date}`,
       n.material && `Study material: ${n.material}`,
@@ -453,5 +455,46 @@ window.addEventListener("pointercancel", endPointer);
 svg.addEventListener("click", e => { if (dragged) e.stopPropagation(); }, true);
 
 window.addEventListener("resize", fit);
+
+// "From year" slider (pages that load *-years.js): weights come from the questions of that year up to the latest
+if (typeof YEARS !== "undefined") {
+  const years = Object.keys(YEARS.total).map(Number).sort((a, b) => a - b);
+  const last = years[years.length - 1];
+  const box = document.createElement("label");
+  box.className = "group years";
+  box.innerHTML = `<span>Years: <output></output></span><input type="range" min="${years[0]}" max="${last}" step="1" value="2016" aria-label="Count questions from this year">`;
+  document.getElementById("levels").after(box);
+  const slider = box.querySelector("input");
+  const out = box.querySelector("output");
+
+  function weigh(from) {
+    const range = years.filter(y => y >= from);
+    const all = range.reduce((s, y) => s + YEARS.total[y], 0);
+    const share100 = (key, i) => range.reduce((s, y) => s + (YEARS.nodes[key]?.[y]?.[i] || 0), 0) / all * YEARS.per;
+    const period = from === last ? String(last) : `${from}-${last}`;
+    out.textContent = period;
+    walk(root, n => {
+      n.period = period;
+      if (!n.depth || n.depth > TOPIC) return;
+      const key = n.depth === TOPIC ? `${n.parent.name}/${n.name}` : n.name;
+      n.marks = share100(key, 0);
+      n.bonus = share100(key, 1);
+      n.total = n.marks + n.bonus;
+      n.pill = n.total ? fmt(n.marks) : "";
+      n.extra = n.bonus >= 0.05 ? ` +${fmt(n.bonus)}` : "";
+      n.pillWidth = n.pill ? Math.ceil(measurer.measureText(n.pill + n.extra).width * 11 / 12) + 12 : 0;
+    }, allChildren);
+    root.total = root.children.reduce((s, c) => s + c.total, 0);
+    reshare();
+  }
+
+  // redraw while the handle is still being dragged, at most once per frame
+  let frame = 0;
+  slider.addEventListener("input", () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => { weigh(Number(slider.value)); render(); });
+  });
+  weigh(Number(slider.value));
+}
 
 showLevel(TOPIC);
