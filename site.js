@@ -57,12 +57,13 @@ const colorOf = q => SUBJECT_COLORS[q.s] || "#3a4358";
 const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 
 // Imported data for a GS question: sub-topic, explanation, hint (1995-2015 questions carry theirs inline)
-const pwFor = q => (typeof PYQ_PW !== "undefined" && PYQ_PW[qid(q)]) || (q.e ? { s: q.t[0], e: q.e, h: q.h } : {});
+const pwFor = q => (typeof PYQ_PW !== "undefined" && PYQ_PW[qid(q)]) || (q.e ? { s: q.b || q.t[0], e: q.e, h: q.h } : {});
 const subOf = q => pwFor(q).s || "";
+const subsOf = q => [subOf(q), ...(q.bx || [])].filter(Boolean);      // a few book questions sit under two sub-topics
 // The question's own topic chips, then the sub-topic chip (old questions have only the sub-topic)
 const chipsFor = q => {
   const p = pwFor(q), sub = p.s ? `<span class="chip sub"${p.i ? ' title="Matched to the closest book topic"' : ""}>${esc(p.s)}${p.i ? " ~" : ""}</span>` : "";
-  return (q.e ? "" : q.t.map((t, i) => `<span class="chip${i ? "" : " main"}">${esc(t)}</span>`).join("")) + sub;
+  return (q.t.map((t, i) => `<span class="chip${i ? "" : " main"}">${esc(t)}</span>`).join("")) + sub;
 };
 // Imported explanation, with its hint and extra-edge notes; the site key stays authoritative, so say when the book differs
 // Break an explanation into readable pieces: per-statement points with a tick/cross, paragraphs, an answer line

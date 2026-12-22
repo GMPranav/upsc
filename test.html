@@ -104,6 +104,12 @@
         $("mins").value = Math.round(+$("n").value * PAPER.minutes);
         const bySubject = {};
         for (const [topic, k] of Object.entries(plan)) (bySubject[subjectOf[topic]] ||= []).push([topic, k]);
+        if (PAPER.id !== "csat") {      // GS: topics only, no subject level
+          const topics = Object.entries(plan).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
+          $("bp").innerHTML = `<table><tr><th>Topic</th><th class="n">Questions</th></tr>` + topics.map(([tp, c]) =>
+            `<tr><td><div class="bp-bar" style="--c:${SUBJECT_COLORS[subjectOf[tp]]};width:${c * 100 / +$("n").value * 2.2}%"></div>${esc(tp)}</td><td class="n">${c}</td></tr>`).join("") + "</table>";
+          return;
+        }
         const subs = Object.entries(bySubject).map(([s, l]) => [s, l.reduce((a, b) => a + b[1], 0), l]).sort((a, b) => b[1] - a[1]);
         $("bp").innerHTML = `<table><tr><th>Subject / topic</th><th class="n">Questions</th></tr>` + subs.map(([s, k, l]) =>
           `<tr style="font-weight:600"><td><div class="bp-bar" style="--c:${SUBJECT_COLORS[s]};width:${k * 100 / +$("n").value * 2.2}%"></div>${s}</td><td class="n">${k}</td></tr>` +
@@ -174,7 +180,7 @@
       const bySubject = {};
       for (const i of t.ids) {
         const q = byId.get(i), ans = answerFor(q), p = t.picks[i];
-        const row = (bySubject[q.s] ||= { right: 0, wrong: 0, skipped: 0, unknown: 0 });
+        const row = (bySubject[PAPER.id === "csat" ? q.s : q.t[0]] ||= { right: 0, wrong: 0, skipped: 0, unknown: 0 });
         if (ans === "x") continue;                // dropped by UPSC: not scored
         if (!p) { skipped++; row.skipped++; }
         else if (!ans) { unknown++; row.unknown++; }
@@ -191,8 +197,8 @@
         ${PAPER.qualify && !unknown ? `<p><b>${score >= PAPER.qualify * t.ids.length * MARKS ? "Above" : "Below"}</b> the ${PAPER.qualify * 100}% qualifying mark (${(PAPER.qualify * t.ids.length * MARKS).toFixed(1)}).</p>` : ""}
         <p>${right} right · ${wrong} wrong · ${skipped} skipped${unknown ? ` · <b>${unknown} answered but have no answer key</b>` : ""}</p>
         ${unknown ? `<p class="muted">For a question with no key, mark the right option under it below; the score updates and is remembered for the PYQ page too.</p>` : ""}
-        <h3>By subject</h3>
-        <table><tr><th>Subject</th><th class="n">Right</th><th class="n">Wrong</th><th class="n">Skipped</th><th class="n">No key</th></tr>
+        <h3>By ${PAPER.id === "csat" ? "subject" : "topic"}</h3>
+        <table><tr><th>${PAPER.id === "csat" ? "Subject" : "Topic"}</th><th class="n">Right</th><th class="n">Wrong</th><th class="n">Skipped</th><th class="n">No key</th></tr>
         ${Object.entries(bySubject).sort().map(([s, r]) => `<tr><td>${s}</td><td class="n">${r.right}</td><td class="n">${r.wrong}</td><td class="n">${r.skipped}</td><td class="n">${r.unknown}</td></tr>`).join("")}</table>
         <h3>Review</h3><div class="palette">${pal}</div>
         <div id="review"></div>

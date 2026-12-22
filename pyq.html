@@ -15,17 +15,22 @@
     <h2 id="title"></h2>
     <div class="filters">
       <input id="search" type="search" placeholder="Search question or options…" aria-label="Search">
-      <select id="year" aria-label="Year"><option value="">All years</option></select>
+      <div class="frow pick">
       <select id="subject" aria-label="Subject"><option value="">All subjects</option></select>
       <select id="topic" aria-label="Topic"><option value="">All topics</option></select>
-      <select id="sub" aria-label="Sub-topic"><option value="">All sub-topics</option></select>
-      <label class="muted" id="oldwrap"><input type="checkbox" id="old"> <span id="oldlabel"></span></label>
+      <select id="sub" aria-label="Sub-topic"><button><selectedcontent></selectedcontent></button><option value="">All sub-topics</option></select>
+      </div>
+      <div class="frow tools">
+      <select id="yfrom" aria-label="From year"></select>
+      <select id="yto" aria-label="To year"></select>
       <select id="order" aria-label="Order">
         <option value="new">Newest first</option>
         <option value="old">Oldest first</option>
         <option value="rand">Shuffled</option>
       </select>
       <button id="starred">★ Starred only</button>
+      <button id="reset" title="Clear the search and every filter">Reset filters</button>
+      </div>
     </div>
     <p class="muted" id="count"></p>
     <p class="muted"><span id="hint"></span> <button id="copykey" style="padding:2px 8px;font-size:12px">Copy my key</button></p>
@@ -51,10 +56,19 @@
 
     // Filter drop-downs
     const add = (sel, values) => values.forEach(v => { const o = document.createElement("option"); o.value = o.textContent = v; $(sel).append(o); });
-    add("year", [...new Set(PYQ.map(q => q.y))].sort((a, b) => b - a));
-    add("subject", [...new Set(PYQ.map(q => q.s))].sort());
+    // start and end year (1995-2015 are in their own file for GS, loaded as the page opens)
+    const YLO = PAPER.more ? 1995 : Math.min(...PYQ.map(q => q.y)), YHI = Math.max(...PYQ.map(q => q.y));
+    for (let y = YLO; y <= YHI; y++) {
+      $("yfrom").add(new Option(`From ${y}`, y));
+      $("yto").add(new Option(`To ${y}`, y), 0);
+    }
+    $("yfrom").value = YLO; $("yto").value = YHI;
+    const inRange = q => q.y >= +$("yfrom").value && q.y <= +$("yto").value;
+    // GS has no subject level (topics stand on their own); CSAT keeps it
+    const SUBJ = PAPER.id === "csat";
+    if (SUBJ) add("subject", [...new Set(PYQ.map(q => q.s))].sort()); else $("subject").hidden = true;
     // topic / sub-topic lists only offer what exists under the current subject (and topic)
-    const pool = () => PYQ.filter(q => $("old").checked || (q.y >= 2016 && !q.p));
+    const pool = () => PYQ.filter(inRange);
     const refill = (id, values) => {
       const cur = $(id).value;
       $(id).length = 1;
@@ -62,30 +76,58 @@
       $(id).value = [...$(id).options].some(o => o.value === cur) ? cur : "";
     };
     const fillTopic = () => { const s = $("subject").value; refill("topic", pool().filter(q => !s || q.s === s).map(q => q.t[0])); };
+    // sub-topics are listed under a header for the topic they belong to (CSAT: with the subject too until one is picked)
+    const rank = v => { const i = typeof PYQ_ORDER !== "undefined" ? PYQ_ORDER.indexOf(v) : -1; return i < 0 ? 1e6 : i; };
+    const byBook = (a, b) => rank(a) - rank(b) || a.localeCompare(b);       // the order the PYQ book lists them
+    const RICH = CSS.supports("appearance", "base-select");     // customisable selects: the count can be its own column
     const fillSub = () => {
-      const s = $("subject").value, t = $("topic").value;
-      refill("sub", pool().filter(q => (!s || q.s === s) && (!t || q.t[0] === t)).map(subOf).filter(Boolean));
+      const s = $("subject").value, t = $("topic").value, sel = $("sub"), cur = sel.value;
+      const groups = new Map();
+      // a sub-topic sits under the topic most of its own questions carry (a question listed under two sub-topics
+      // has the same topic for only one of them)
+      const votes = new Map();
+      pool().forEach(q => { const k = subOf(q); if (k) { const m = votes.get(k) || new Map(); m.set(q.t[0], (m.get(q.t[0]) || 0) + 1); votes.set(k, m); } });
+      const home = k => { const m = votes.get(k); return m ? [...m].sort((x, y) => y[1] - x[1])[0][0] : ""; };
+      pool().filter(q => !s || q.s === s).forEach(q => subsOf(q).forEach(sub => {
+        const topic = home(sub) || q.t[0];
+        if (t && topic !== t) return;
+        const label = SUBJ && !s ? `${q.s} · ${topic}` : topic;
+        if (!groups.has(label)) groups.set(label, new Map());
+        groups.get(label).set(sub, (groups.get(label).get(sub) || 0) + 1);
+      }));
+      sel.replaceChildren(...[...sel.children].filter(e => e.tagName === "BUTTON" || e === sel.querySelector(":scope > option")));
+      [...groups].sort((a, b) => a[0].localeCompare(b[0])).forEach(([label, subs]) => {
+        const g = document.createElement("optgroup"); g.label = label;
+        // the plain label (name and count) is what older browsers show; where the select can hold rich content
+        // (appearance: base-select) the count is a right-aligned column
+        [...subs.keys()].sort(byBook).forEach(v => {
+          const o = document.createElement("option"); o.value = v; if (!RICH) o.label = `${v}  (${subs.get(v)})`;
+          o.innerHTML = `<span class="nm"></span><span class="ct">${subs.get(v)}</span>`; o.firstChild.textContent = v;
+          g.append(o);
+        });
+        sel.append(g);
+      });
+      sel.value = [...sel.options].some(o => o.value === cur) ? cur : "";
     };
     const fillAll = () => { fillTopic(); fillSub(); };
     fillAll();
     let moreLoaded = false;
-    if (PAPER.more) $("oldlabel").textContent = PAPER.moreLabel; else $("oldwrap").hidden = true;
     if (PAPER.id === "csat") $("sub").hidden = true;      // its chapters are already the topics
     // 1995-2015 questions live in their own file and are loaded on demand
-    $("old").addEventListener("change", () => {
-      if ($("old").checked && !moreLoaded) {
-        moreLoaded = true;
-        const s = document.createElement("script");
-        s.src = PAPER.more;
-        s.onload = () => {
-          const extra = PYQ_OLD;
-          PYQ.push(...extra);
-          if (PAPER.id === "gs") add("year", [...new Set(extra.map(q => q.y))].sort((a, b) => b - a));
-          fillAll(); filter();
-        };
-        document.head.append(s);
-      } else { fillAll(); filter(); }
-    });
+    const loadMore = () => {
+      if (!PAPER.more || moreLoaded) return;
+      moreLoaded = true;
+      const s = document.createElement("script");
+      s.src = PAPER.more;
+      s.onload = () => { PYQ.push(...PYQ_OLD); fillAll(); filter(); };
+      document.head.append(s);
+    };
+    const yearsChanged = which => {            // keep start <= end
+      if (+$("yfrom").value > +$("yto").value) (which === "yfrom" ? $("yto") : $("yfrom")).value = $(which).value;
+      fillAll(); filter();
+    };
+    $("yfrom").addEventListener("input", () => yearsChanged("yfrom"));
+    $("yto").addEventListener("input", () => yearsChanged("yto"));
 
     function shuffle(a) {
       let s = seed;
@@ -96,11 +138,11 @@
 
     function filter() {
       const text = $("search").value.trim().toLowerCase();
-      const y = $("year").value, s = $("subject").value, t = $("topic").value;
-      const s2 = $("sub").value, old = $("old").checked;
+      const s = $("subject").value, t = $("topic").value;
+      const s2 = $("sub").value;
       rows = PYQ.filter(q =>
-        (old || (q.y >= 2016 && !q.p)) && (!s2 || subOf(q) === s2) &&
-        (!y || q.y === +y) && (!s || q.s === s) && (!t || q.t.includes(t)) &&
+        inRange(q) && (!s2 || subsOf(q).includes(s2)) &&
+        (!s || q.s === s) && (!t || q.t.includes(t)) &&
         (!$("starred").classList.contains("active") || stars.has(qid(q))) &&
         (!text || (q.q + " " + q.o.join(" ")).toLowerCase().includes(text)));
       const order = $("order").value;
@@ -170,15 +212,54 @@
 
     $("more").addEventListener("click", () => { shown += PAGE; draw(); });
     $("starred").addEventListener("click", () => { $("starred").classList.toggle("active"); filter(); });
+    $("reset").addEventListener("click", () => {
+      ["search", "subject", "topic", "sub"].forEach(id => { $(id).value = ""; });
+      $("yfrom").value = YLO; $("yto").value = YHI;
+      $("order").value = "new"; $("starred").classList.remove("active");
+      fillAll(); filter();
+    });
     $("order").addEventListener("change", () => { seed = (Date.now() % 100000) + 1; filter(); });
-    ["search", "year", "sub"].forEach(id => $(id).addEventListener("input", filter));
+    $("search").addEventListener("input", filter);
     $("subject").addEventListener("input", () => { fillAll(); filter(); });
-    $("topic").addEventListener("input", () => { fillSub(); filter(); });
+    // Picking a topic fills in its subject, and picking a sub-topic fills in its topic and subject,
+    // from the questions that carry it (the commonest one if a name is used under more than one)
+    const only = (rows, key) => {         // the value most of the rows share (a tie goes to the first one)
+      const n = new Map(); rows.forEach(q => n.set(key(q), (n.get(key(q)) || 0) + 1));
+      return [...n].sort((x, y) => y[1] - x[1])[0]?.[0] || "";
+    };
+    $("topic").addEventListener("input", () => {
+      const t = $("topic").value;
+      if (t && !$("subject").value) {
+        const subj = only(pool().filter(q => q.t[0] === t), q => q.s);
+        if (subj) { $("subject").value = subj; fillTopic(); $("topic").value = t; }
+      }
+      fillSub(); filter();
+    });
+    $("sub").addEventListener("input", () => {
+      const sub = $("sub").value;
+      if (sub) {
+        const rows = pool().filter(q => subsOf(q).includes(sub) && (!$("subject").value || q.s === $("subject").value));
+        if (!$("topic").value) {
+          const topic = only(rows, q => q.t[0]);
+          if (topic) {
+            if (!$("subject").value) { const subj = only(rows, q => q.s); if (subj) { $("subject").value = subj; fillTopic(); } }
+            $("topic").value = topic;
+          }
+        } else if (!$("subject").value) {
+          const subj = only(rows.filter(q => q.t[0] === $("topic").value), q => q.s);
+          if (subj) { const t = $("topic").value; $("subject").value = subj; fillTopic(); $("topic").value = t; }
+        }
+        const keep = $("sub").value;
+        fillSub(); $("sub").value = keep;
+      }
+      filter();
+    });
     $("copykey").addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(keyAsText()); $("copykey").textContent = "Copied"; }
       catch { prompt(`Copy this into ${PAPER.keyFile}:`, keyAsText()); }
     });
     filter();
+    loadMore();
   </script>
 </body>
 </html>

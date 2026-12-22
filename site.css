@@ -47,11 +47,22 @@ a.card:hover { background: #1d2332; border-color: #3a4358; border-left-color: va
 .card span { color: #9aa3b8; font-size: 13px; }
 
 /* PYQ */
-.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
+/* Filters: search on its own row, then the drop-downs in equal columns, then the toggles */
+.filters { display: grid; gap: 8px; margin-bottom: 10px; }
+.filters .frow { display: grid; gap: 8px; align-items: center; }
+.filters .pick { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.filters .tools { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) auto auto; }
 .filters label { display: inline-flex; align-items: center; gap: 6px; }
 .filters label input[type=checkbox] { margin: 0; padding: 0; }
-.filters input[type=search] { flex: 1 1 200px; }
-.filters select { flex: 1 1 140px; min-width: 0; max-width: 100%; width: 0; }
+.filters input[type=search] { width: 100%; }
+.filters select { min-width: 0; width: 100%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.filters select > button, .filters select selectedcontent { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.filters .tools label { grid-column: auto; }
+@media (max-width: 640px) {
+  .filters .pick { grid-template-columns: 1fr; }
+  .filters .tools { grid-template-columns: 1fr 1fr; }
+  .filters #order { grid-column: 1 / -1; }
+}
 .q {
   border: 1px solid #2a3142; background: #171c28; border-radius: 12px;
   padding: 12px 14px; margin-bottom: 12px; border-left: 5px solid var(--c, #3a4358);
@@ -127,6 +138,19 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 .expl .ans { margin-top: 6px; padding: 6px 10px; border-radius: 6px; background: #1c2b4a; border: 1px solid #3b5bdb; }
 .expl .ans b { color: #91a7ff; }
 
+/* sub-topic list: name on the left, question count right-aligned (browsers with customisable selects) */
+@supports (appearance: base-select) {
+  #sub, #sub::picker(select) { appearance: base-select; }
+  #sub::picker(select) { background: #171c28; border: 1px solid #3a4358; border-radius: 8px; padding: 4px; max-height: 60vh; }
+  #sub option { display: flex; justify-content: space-between; gap: 16px; padding: 5px 10px; border-radius: 6px; }
+  #sub option:hover, #sub option:checked { background: #242b3b; }
+  #sub option::checkmark { display: none; }
+  #sub optgroup { font-weight: 600; color: #e6e9f0; padding: 6px 10px 2px; }
+  #sub option .ct { color: #9aa3b8; font-variant-numeric: tabular-nums; }
+  #sub selectedcontent .ct { display: none; }
+  #sub > button { appearance: none; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; width: 100%; }
+  #sub::picker-icon { content: ""; }
+}
 /* drop-down arrow with even padding on the right */
 select {
   appearance: none; -webkit-appearance: none;
